@@ -32,7 +32,41 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;paddin
 
 /* tabs */
 .tabs{display:flex;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:4px;margin:0 0 14px;gap:4px}
-.tab{flex:1;padding:9px 0;border-radius:10px;font-size:13.5px;font-weight:700;color:var(--muted);transition:.2s;white-space:nowrap}
+.tab{flex:1;padding:6px 0 5px;border-radius:10px;font-size:11.5px;font-weight:700;color:var(--muted);transition:.2s;white-space:nowrap;display:flex;flex-direction:column;align-items:center;gap:1px}
+.tab .ti{font-size:17px;line-height:1.2}
+
+/* drag & edit */
+.drag{flex:none;width:30px;align-self:stretch;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:18px;letter-spacing:-3px;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+.sortable>*{transition:transform .18s ease}
+.sortable>.dragging{transition:none;z-index:10;position:relative;box-shadow:0 14px 34px rgba(0,0,0,.35);opacity:.97}
+.list-h{display:flex;align-items:center;justify-content:space-between;margin:0 2px 10px}
+.list-h span{font-size:13px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+.list-h button{font-size:14px;font-weight:700;color:var(--plan);padding:4px 2px}
+.hdel{flex:none;width:38px;height:38px;border-radius:12px;background:color-mix(in srgb,var(--do) 14%,transparent);color:var(--do);font-size:17px;display:flex;align-items:center;justify-content:center}
+
+/* routine */
+.rt-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 2px 12px}
+.rt-top label{font-size:13px;color:var(--muted);font-weight:600;display:flex;align-items:center;gap:8px}
+.rt-top input{font:inherit;font-size:15px;font-weight:700;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px 8px}
+.rt-top small{font-size:12.5px;color:var(--muted)}
+.rts{display:flex;flex-direction:column;gap:8px}
+.rt{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px 4px 10px 12px;box-shadow:var(--shadow);--c:#5b7cfa}
+.rt.cur{border-color:color-mix(in srgb,#5b7cfa 60%,transparent);background:color-mix(in srgb,#5b7cfa 10%,var(--card))}
+.rt.done .rt-n{text-decoration:line-through;color:var(--muted)}
+.rt.done .check{background:var(--c)}
+.rt.done .check::after{content:"";width:10px;height:5px;border:2.5px solid #fff;border-top:0;border-right:0;transform:rotate(-45deg) translate(1px,-1px)}
+.rt-b{flex:1;min-width:0;text-align:left}
+.rt-t{font-size:12.5px;font-weight:700;color:var(--muted);display:flex;gap:6px;align-items:center}
+.rt.cur .rt-t{color:#5b7cfa}
+.rt-t em{font-style:normal;font-weight:600;opacity:.8}
+.rt-t .now{background:#5b7cfa;color:#fff;border-radius:999px;padding:1px 7px;font-size:10.5px}
+.rt-n{font-size:15px;font-weight:600;margin-top:2px;word-wrap:break-word}
+.durs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.durs button{padding:8px 12px;border-radius:999px;border:1.5px solid var(--line);background:var(--bg);font-weight:700;font-size:13.5px}
+.durs button.sel{border-color:var(--plan);background:color-mix(in srgb,var(--plan) 14%,var(--card));color:var(--plan)}
+.rowx{display:flex;align-items:center;gap:8px}
+.rowx .inp{width:110px;margin:0}
+.rowx span{color:var(--muted);font-size:14px}
 
 /* calendar */
 .cal{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:12px 10px 10px;box-shadow:var(--shadow);margin-bottom:16px}
@@ -198,6 +232,22 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;paddin
 <div id="app"></div>
 <button class="fab" id="fab" aria-label="Добавить">+</button>
 <div class="toast" id="toast"></div>
+
+<div class="sheet" id="rsheet">
+  <div class="backdrop" id="rbackdrop"></div>
+  <div class="panel">
+    <div class="grab"></div>
+    <h3 id="rTitleH">Новый блок</h3>
+    <input class="inp" id="rTitle" placeholder="Например: зарядка" maxlength="80" autocomplete="off">
+    <div class="lbl">Длительность</div>
+    <div class="durs" id="rDurs"></div>
+    <div class="rowx"><input class="inp" type="number" id="rMin" min="5" max="720" step="5" inputmode="numeric"><span>минут</span></div>
+    <div class="acts">
+      <button class="btn danger" id="rDel">Удалить</button>
+      <button class="btn primary" id="rSave">Сохранить</button>
+    </div>
+  </div>
+</div>
 
 <div class="sheet" id="hsheet">
   <div class="backdrop" id="hbackdrop"></div>
@@ -396,7 +446,7 @@ async function sync(){
       let ch = false;
       if (Array.isArray(j.tasks) && JSON.stringify(j.tasks) !== JSON.stringify(tasks)){ tasks = j.tasks; await saveLocal(); ch = true; }
       if (Array.isArray(j.habits) && JSON.stringify(j.habits) !== JSON.stringify(habits)){ habits = j.habits; await saveHabitsLocal(); ch = true; }
-      if (ch && !isSheetOpen() && !isHSheetOpen()) render();
+      if (ch && !isSheetOpen() && !isHSheetOpen() && !isRSheetOpen() && !document.querySelector(".dragging")) render();
     }
   }catch(e){ /* нет сети — попробуем позже */ }
   syncing = false;
@@ -540,9 +590,65 @@ function renderList(){
 }
 
 function tabsHTML(){
-  return `<div class="tabs"><button class="tab ${tab==='tasks'?'on':''}" data-tab="tasks">📋 Задачи</button><button class="tab ${tab==='habits'?'on':''}" data-tab="habits">🔁 Привычки</button><button class="tab ${tab==='cal'?'on':''}" data-tab="cal">📅 Календарь</button></div>`;
+  const T = [['tasks','📋','Задачи'],['habits','🔁','Привычки'],['day','🕒','Распорядок'],['cal','📅','Календарь']];
+  return `<div class="tabs">${T.map(([k,i,n]) => `<button class="tab ${tab===k?'on':''}" data-tab="${k}"><span class="ti">${i}</span>${n}</button>`).join('')}</div>`;
 }
-const liveH = () => habits.filter(h => !h.deleted);
+const liveH = () => habits.filter(h => !h.deleted).sort((a, b) => (a.order ?? 1e15 + (a.created || 0)) - (b.order ?? 1e15 + (b.created || 0)));
+let hEditMode = false;
+
+/* ---------- перетаскивание (общая функция) ---------- */
+function makeSortable(container, onDrop){
+  if (!container) return;
+  container.classList.add('sortable');
+  container.querySelectorAll('[data-drag]').forEach(handle => handle.addEventListener('pointerdown', e => {
+    const item = handle.parentElement;
+    const items = [...container.children].filter(el => !el.classList.contains('hint'));
+    const from = items.indexOf(item); if (from < 0) return;
+    e.preventDefault();
+    const sy = window.scrollY;
+    const tops = items.map(el => el.getBoundingClientRect().top + sy);
+    const r0 = item.getBoundingClientRect();
+    const gap = items.length > 1 ? Math.max(0, items[1].getBoundingClientRect().top - items[0].getBoundingClientRect().bottom) : 0;
+    const step = r0.height + gap;
+    const startY = e.clientY + sy;
+    let to = from, lastY = e.clientY, raf = 0;
+    item.classList.add('dragging'); haptic('light');
+    const update = () => {
+      const y = lastY + window.scrollY;
+      const dy = y - startY;
+      item.style.transform = `translateY(${dy}px)`;
+      const center = tops[from] + r0.height / 2 + dy;
+      let n = 0;
+      for (let i = 0; i < items.length; i++){ if (i === from) continue; if (center > tops[i] + items[i].offsetHeight / 2) n++; }
+      if (n !== to){
+        to = n; try{ tg && tg.HapticFeedback && tg.HapticFeedback.selectionChanged(); }catch(_){}
+        items.forEach((el, i) => {
+          if (i === from) return;
+          let sh = 0;
+          if (from < to && i > from && i <= to) sh = -step;
+          if (from > to && i >= to && i < from) sh = step;
+          el.style.transform = sh ? `translateY(${sh}px)` : '';
+        });
+      }
+    };
+    const tick = () => {
+      const edge = 70, H = window.innerHeight;
+      if (lastY < edge) window.scrollBy(0, -Math.ceil((edge - lastY) / 6));
+      else if (lastY > H - edge) window.scrollBy(0, Math.ceil((lastY - H + edge) / 6));
+      update(); raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    const move = ev => { lastY = ev.clientY; };
+    const up = () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
+      items.forEach(el => el.style.transform = ''); item.classList.remove('dragging');
+      if (to !== from){ haptic('medium'); onDrop(from, to); }
+    };
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+  }));
+}
+function moveItem(arr, from, to){ const [x] = arr.splice(from, 1); arr.splice(to, 0, x); return arr; }
 
 /* ---------- календарь ---------- */
 let calMonth = (() => { const d = new Date(); d.setDate(1); return d; })();
@@ -593,6 +699,11 @@ function habitHTML(h){
   const log = h.log || {}, today = dayKey(0), v = log[today], s = hStreak(h);
   const dots = [-6,-5,-4,-3,-2,-1,0].map(i => { const k = log[dayKey(i)]; return `<i class="${k===true?'y':k===false?'n':''}${i===0?' t':''}"></i>`; }).join('');
   const times = (h.times || []).length ? '⏰ ' + h.times.join(' · ') : '🔕 без напоминаний';
+  if (hEditMode) return `<div class="hcard">
+    <button class="hdel" data-hdel="${h.id}" aria-label="Удалить">🗑</button>
+    <button class="hbody" data-hedit="${h.id}"><div class="htitle">${esc(h.title)}</div><div class="hmeta">${times}</div></button>
+    <div class="drag" data-drag aria-label="Перетащить">⋮⋮</div>
+  </div>`;
   return `<div class="hcard">
     <button class="hcheck ${v===true?'on':v===false?'no':''}" data-hcheck="${h.id}" aria-label="Отметить"></button>
     <button class="hbody" data-hedit="${h.id}">
@@ -605,6 +716,7 @@ function habitHTML(h){
 }
 function renderHabits(){
   const hs = liveH(), today = dayKey(0);
+  if (!hs.length) hEditMode = false;
   const done = hs.filter(h => (h.log||{})[today] === true).length;
   const best = hs.reduce((m, h) => Math.max(m, hStreak(h)), 0);
   const pct = hs.length ? Math.round(done / hs.length * 100) : 0;
@@ -618,8 +730,101 @@ function renderHabits(){
       <div class="ring"><svg viewBox="0 0 44 44"><circle class="rb" cx="22" cy="22" r="18"/><circle class="rf" cx="22" cy="22" r="18" style="stroke:#22c55e;stroke-dasharray:${(C*pct/100).toFixed(1)} 200"/></svg><span>${pct}%</span></div>
       <div class="pt"><b>${done === hs.length ? 'Все привычки на сегодня выполнены 🎉' : `Сегодня: ${done} из ${hs.length}`}</b><small>${best ? `Лучшая серия: 🔥 ${best} ${plural(best,'день','дня','дней')}` : 'Отмечай каждый день — начнётся серия 🔥'}</small></div>
     </div>` : ''}
-    <div class="habits">${hs.map(habitHTML).join('') || `<div class="hint">Привычек пока нет.<br><br>Нажмите «+» или напишите боту, например <b>«читать по утрам»</b>, и выберите «🔁 Это привычка».</div>`}</div>
+    ${hs.length ? `<div class="list-h"><span>${hEditMode ? 'Порядок и удаление' : 'На сегодня'}</span><button data-hmode>${hEditMode ? 'Готово' : 'Изменить'}</button></div>` : ''}
+    <div class="habits" id="hList">${hs.map(habitHTML).join('') || `<div class="hint">Привычек пока нет.<br><br>Нажмите «+» или напишите боту, например <b>«читать по утрам»</b>, и выберите «🔁 Это привычка».</div>`}</div>
   `;
+}
+
+/* ---------- распорядок дня ---------- */
+const RKEY = 'eis_routine';
+let routine = {start:'07:00', items:[], log:{}};
+async function loadRoutine(){
+  let v = null;
+  if (cloud()){ try{ v = (await cGet([RKEY]))[RKEY]; }catch(e){} }
+  if (!v){ try{ v = localStorage.getItem(RKEY); }catch(e){} }
+  try{ if (v) routine = {start:'07:00', items:[], log:{}, ...JSON.parse(v)}; }catch(e){}
+}
+let rSaveT;
+function saveRoutine(){
+  clearTimeout(rSaveT);
+  rSaveT = setTimeout(async () => {
+    const keep = new Set([dayKey(0), dayKey(-1), dayKey(-2), dayKey(-3), dayKey(-4), dayKey(-5), dayKey(-6)]);
+    for (const k of Object.keys(routine.log)) if (!keep.has(k)) delete routine.log[k];
+    const s = JSON.stringify(routine);
+    try{ localStorage.setItem(RKEY, s); }catch(e){}
+    if (cloud()) await cSet(RKEY, s.length < 4000 ? s : JSON.stringify({...routine, log:{[dayKey(0)]:routine.log[dayKey(0)] || []}}));
+  }, 300);
+}
+const toMin = hm => { const [h, m] = (hm || '07:00').split(':').map(Number); return h * 60 + m; };
+const fmtMin = m => { m = ((m % 1440) + 1440) % 1440; return pad(Math.floor(m / 60)) + ':' + pad(m % 60); };
+const durTxt = d => d >= 60 ? `${Math.floor(d / 60)} ч${d % 60 ? ' ' + d % 60 + ' мин' : ''}` : `${d} мин`;
+const SAMPLE = [['Подъём, вода, умыться',30],['Зарядка',20],['Завтрак',30],['Учёба / работа',240],['Обед',60],['Учёба / работа',180],['Прогулка',60],['Ужин',60],['Домашние дела',60],['Свободное время',120],['План на завтра',15],['Чтение',30],['Подготовка ко сну',30]];
+function renderRoutine(){
+  const today = dayKey(0), done = new Set(routine.log[today] || []);
+  const nowM = new Date().getHours() * 60 + new Date().getMinutes();
+  let t = toMin(routine.start);
+  const rows = routine.items.map(it => {
+    const s = t, e = t + it.dur; t = e;
+    const cur = nowM >= s && nowM < e && t - toMin(routine.start) < 1440;
+    return `<div class="rt ${done.has(it.id)?'done':''} ${cur?'cur':''}">
+      <button class="check" data-rcheck="${it.id}" aria-label="Готово"></button>
+      <button class="rt-b" data-redit="${it.id}">
+        <div class="rt-t">${fmtMin(s)} – ${fmtMin(e)} <em>· ${durTxt(it.dur)}</em>${cur ? '<span class="now">сейчас</span>' : ''}</div>
+        <div class="rt-n">${esc(it.title)}</div>
+      </button>
+      <div class="drag" data-drag aria-label="Перетащить">⋮⋮</div>
+    </div>`;
+  }).join('');
+  const n = routine.items.length, d = routine.items.filter(i => done.has(i.id)).length;
+  const pct = n ? Math.round(d / n * 100) : 0, C = 2 * Math.PI * 18;
+  $('app').innerHTML = `
+    <div class="hello">${new Date().toLocaleDateString('ru-RU', {weekday:'long', day:'numeric', month:'long'})}</div>
+    <div class="h1">Распорядок дня</div>
+    ${tabsHTML()}
+    ${n ? `<div class="prog">
+      <div class="ring"><svg viewBox="0 0 44 44"><circle class="rb" cx="22" cy="22" r="18"/><circle class="rf" cx="22" cy="22" r="18" style="stroke-dasharray:${(C*pct/100).toFixed(1)} 200"/></svg><span>${pct}%</span></div>
+      <div class="pt"><b>${d === n ? 'День прожит по плану 🎉' : `Сегодня: ${d} из ${n}`}</b><small>Перетаскивайте ⋮⋮, чтобы поменять порядок</small></div>
+    </div>` : ''}
+    <div class="rt-top"><label>Начало дня <input type="time" value="${routine.start}" data-rstart></label>${n ? `<small>конец в ${fmtMin(t)}</small>` : ''}</div>
+    <div class="rts" id="rList">${rows || `<div class="hint">Распорядок пока пуст.<br><br>Добавьте блоки кнопкой «+» — время посчитается само, а порядок можно менять перетаскиванием.<br><br><button class="ghost" data-rsample style="margin:6px auto 0;color:var(--plan)">Заполнить примером</button></div>`}</div>
+  `;
+}
+function toggleRoutine(id){
+  const k = dayKey(0), arr = new Set(routine.log[k] || []);
+  arr.has(id) ? arr.delete(id) : arr.add(id);
+  routine.log[k] = [...arr];
+  arr.has(id) ? notify() : haptic();
+  saveRoutine(); render();
+}
+let rEditing = null, rDur = 30;
+const isRSheetOpen = () => $('rsheet').classList.contains('open');
+function renderRDurs(){
+  $('rDurs').innerHTML = [15,30,45,60,90,120].map(m => `<button class="${rDur===m?'sel':''}" data-rdur="${m}">${durTxt(m)}</button>`).join('');
+  $('rMin').value = rDur;
+}
+function openRSheet(id){
+  rEditing = id || null;
+  const it = id ? routine.items.find(x => x.id === id) : null;
+  $('rTitleH').textContent = it ? 'Блок распорядка' : 'Новый блок';
+  $('rTitle').value = it ? it.title : '';
+  rDur = it ? it.dur : 30;
+  $('rDel').style.display = it ? '' : 'none';
+  renderRDurs();
+  $('rsheet').classList.add('open');
+  if (!it) setTimeout(() => $('rTitle').focus(), 300);
+  render();
+}
+function closeRSheet(){ $('rsheet').classList.remove('open'); document.activeElement && document.activeElement.blur(); render(); }
+function saveRForm(){
+  const title = $('rTitle').value.trim(); if (!title) return;
+  const dur = Math.max(5, Math.min(720, Math.round(+$('rMin').value || rDur)));
+  if (rEditing) Object.assign(routine.items.find(x => x.id === rEditing), {title, dur});
+  else routine.items.push({id:'r' + Date.now().toString(36) + Math.random().toString(36).slice(2,5), title, dur});
+  saveRoutine(); notify(); closeRSheet();
+}
+function delRItem(){
+  const go = () => { routine.items = routine.items.filter(x => x.id !== rEditing); saveRoutine(); notify('warning'); closeRSheet(); };
+  if (ver('6.2')) tg.showConfirm('Удалить этот блок?', ok => ok && go()); else go();
 }
 
 /* ---------- форма привычки ---------- */
@@ -650,9 +855,16 @@ function saveHForm(){
   else habits.push({id:'a' + now.toString(36) + Math.random().toString(36).slice(2,5), title, times, log:{}, created:now, updated:now});
   save(); notify(); closeHSheet();
 }
-function delHabit(){
-  const go = () => { const now = Date.now(); habits = habits.map(h => h.id === hEditing ? {id:h.id, deleted:true, updated:now} : h); save(); notify('warning'); closeHSheet(); };
-  if (ver('6.2')) tg.showConfirm('Удалить привычку и всю её историю?', ok => ok && go()); else go();
+function removeHabit(id, after){
+  const h = habits.find(x => x.id === id); if (!h) return;
+  const go = () => { const now = Date.now(); habits = habits.map(x => x.id === id ? {id:x.id, deleted:true, updated:now} : x); save(); notify('warning'); toast('🗑 Привычка удалена'); after ? after() : render(); };
+  if (ver('6.2')) tg.showConfirm(`Удалить привычку «${h.title}» и всю её историю?`, ok => ok && go()); else go();
+}
+function delHabit(){ removeHabit(hEditing, closeHSheet); }
+function reorderHabits(from, to){
+  const list = moveItem(liveH(), from, to), now = Date.now();
+  list.forEach((h, i) => { if (h.order !== i){ h.order = i; h.updated = now; } });
+  save(); render();
 }
 function toggleHabit(id){
   const h = habits.find(x => x.id === id); if (!h) return;
@@ -666,7 +878,8 @@ function toggleHabit(id){
 
 function render(){
   if (tab === 'cal'){ renderCal(); if (ver('6.1')) isSheetOpen() ? tg.BackButton.show() : tg.BackButton.hide(); return; }
-  if (tab === 'habits'){ renderHabits(); if (ver('6.1')) isHSheetOpen() ? tg.BackButton.show() : tg.BackButton.hide(); return; }
+  if (tab === 'day'){ renderRoutine(); makeSortable($('rList'), (f, t) => { moveItem(routine.items, f, t); saveRoutine(); render(); }); if (ver('6.1')) isRSheetOpen() ? tg.BackButton.show() : tg.BackButton.hide(); return; }
+  if (tab === 'habits'){ renderHabits(); if (hEditMode) makeSortable($('hList'), reorderHabits); if (ver('6.1')) isHSheetOpen() ? tg.BackButton.show() : tg.BackButton.hide(); return; }
   view ? renderList() : renderMain();
   if (ver('6.1')) (view || isSheetOpen()) ? tg.BackButton.show() : tg.BackButton.hide();
 }
@@ -721,10 +934,16 @@ function delTask(id){
 
 /* ---------- события ---------- */
 document.addEventListener('click', e => {
-  const el = e.target.closest('[data-open],[data-check],[data-edit],[data-back],[data-pick],[data-quick],[data-toggle-done],[data-clear-done],[data-tab],[data-hcheck],[data-hedit],[data-hcount],[data-calnav],[data-calday],[data-caladd]');
+  const el = e.target.closest('[data-open],[data-check],[data-edit],[data-back],[data-pick],[data-quick],[data-toggle-done],[data-clear-done],[data-tab],[data-hcheck],[data-hedit],[data-hcount],[data-calnav],[data-calday],[data-caladd],[data-hmode],[data-hdel],[data-rcheck],[data-redit],[data-rsample],[data-rdur]');
   if (!el) return;
   const d = el.dataset;
   if (d.tab){ if (tab !== d.tab){ tab = d.tab; view = null; haptic(); render(); window.scrollTo(0,0); } return; }
+  if (d.hmode !== undefined){ hEditMode = !hEditMode; haptic(); render(); return; }
+  if (d.hdel){ removeHabit(d.hdel); return; }
+  if (d.rcheck){ toggleRoutine(d.rcheck); return; }
+  if (d.redit){ haptic(); openRSheet(d.redit); return; }
+  if (d.rdur){ rDur = +d.rdur; haptic(); renderRDurs(); return; }
+  if (d.rsample !== undefined){ const base = Date.now().toString(36); routine.items = SAMPLE.map(([title, dur], i) => ({id:'r' + base + i, title, dur})); saveRoutine(); notify(); render(); return; }
   if (d.calnav){ calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() + +d.calnav, 1); haptic(); render(); return; }
   if (d.calday){ calSel = d.calday; const c = new Date(d.calday + 'T12:00:00'); if (c.getMonth() !== calMonth.getMonth()) calMonth = new Date(c.getFullYear(), c.getMonth(), 1); haptic(); render(); return; }
   if (d.caladd){ haptic('medium'); openSheet(null, null, d.caladd); return; }
@@ -748,8 +967,14 @@ document.addEventListener('click', e => {
     if (ver('6.2')) tg.showConfirm('Удалить все выполненные задачи в этом квадранте?', ok => ok && go()); else go();
   }
 });
-function goBack(){ if (isHSheetOpen()) closeHSheet(); else if (isSheetOpen()) closeSheet(); else if (view){ view = null; render(); } }
-$('fab').onclick = () => { haptic('medium'); tab === 'habits' ? openHSheet(null) : openSheet(null, null, tab === 'cal' ? calSel : ''); };
+function goBack(){ if (isRSheetOpen()) closeRSheet(); else if (isHSheetOpen()) closeHSheet(); else if (isSheetOpen()) closeSheet(); else if (view){ view = null; render(); } }
+$('fab').onclick = () => { haptic('medium'); tab === 'habits' ? openHSheet(null) : tab === 'day' ? openRSheet(null) : openSheet(null, null, tab === 'cal' ? calSel : ''); };
+$('rbackdrop').onclick = closeRSheet;
+$('rSave').onclick = saveRForm;
+$('rDel').onclick = delRItem;
+$('rTitle').onkeydown = e => { if (e.key === 'Enter') saveRForm(); };
+$('rMin').oninput = () => { rDur = +$('rMin').value || rDur; document.querySelectorAll('[data-rdur]').forEach(b => b.classList.toggle('sel', +b.dataset.rdur === rDur)); };
+$('app').addEventListener('change', e => { if (e.target.matches('[data-rstart]') && e.target.value){ routine.start = e.target.value; saveRoutine(); render(); } });
 $('hbackdrop').onclick = closeHSheet;
 $('hSave').onclick = saveHForm;
 $('hDel').onclick = delHabit;
@@ -772,18 +997,21 @@ function applyTheme(){
   applyTheme();
   if (tg){
     tg.ready(); tg.expand();
+    if (ver('7.7')) try{ tg.disableVerticalSwipes(); }catch(e){}
     tg.onEvent('themeChanged', applyTheme);
     if (ver('6.1')) tg.BackButton.onClick(goBack);
   }
   await load();
   await loadHabits();
+  await loadRoutine();
+  if (location.hash === '#day') tab = 'day';
   if (location.hash === '#habits') tab = 'habits';
   if (location.hash === '#calendar') tab = 'cal';
   const added = await importInbox();
   render();
   if (added){ notify(); toast(`📥 Из чата: +${added} ${plural(added,'задача','задачи','задач')}`); }
   sync();
-  setInterval(() => { if (!isSheetOpen() && !isHSheetOpen()) render(); sync(); }, 60000); // обновлять «сегодня/просрочено» и синхронизироваться
+  setInterval(() => { if (!isSheetOpen() && !isHSheetOpen() && !isRSheetOpen() && !document.querySelector('.dragging')) render(); sync(); }, 60000); // обновлять «сегодня/просрочено» и синхронизироваться
   if (tg) tg.onEvent('activated', sync);
 })();
 </script>
