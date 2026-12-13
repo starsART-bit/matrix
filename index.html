@@ -112,6 +112,37 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;paddin
 .times{display:flex;gap:8px}
 .times .inp{flex:1;min-width:0}
 
+/* routine dates & misc */
+.dstrip{display:flex;gap:6px;overflow-x:auto;margin:0 -14px 10px;padding:2px 14px 4px;scrollbar-width:none}
+.dstrip::-webkit-scrollbar{display:none}
+.dchip{flex:none;min-width:58px;padding:6px 6px;border-radius:14px;background:var(--card);border:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:0;position:relative}
+.dchip small{font-size:10.5px;color:var(--muted);font-weight:600;line-height:1.3}
+.dchip b{font-size:17px;font-weight:800;line-height:1.25}
+.dchip.on{background:linear-gradient(135deg,#6d6bff,#3d8bfd);border-color:transparent}
+.dchip.on small,.dchip.on b{color:#fff}
+.dchip.cu::after{content:"";position:absolute;top:5px;right:6px;width:6px;height:6px;border-radius:50%;background:#f5a524}
+.dchip.pick{overflow:hidden}
+.dchip.pick input{position:absolute;inset:0;opacity:0;width:100%;height:100%}
+.rt-sub{font-size:12.5px;color:var(--muted);margin:0 2px 12px;line-height:1.45}
+.rt-sub b{color:var(--text);font-weight:700}
+.lnk{font:inherit;font-weight:700;color:var(--plan);padding:0}
+.lnk.red{color:var(--do)}
+.hbt{font-size:11px}
+.rnote{font-size:12.5px;color:var(--muted);margin:-4px 2px 8px;min-height:2px}
+.rmini{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:8px 14px;display:flex;flex-direction:column}
+.rmini div{display:flex;gap:12px;padding:6px 0;font-size:14px;border-bottom:1px solid var(--line)}
+.rmini div:last-child{border-bottom:0}
+.rmini b{flex:none;width:44px;color:var(--muted);font-weight:700;font-size:13px}
+.rmini .d span{text-decoration:line-through;color:var(--muted)}
+.hsync{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;margin-top:14px;padding:13px 14px;border-radius:16px;background:var(--card);border:1px solid var(--line);text-align:left}
+.hsync span{display:flex;flex-direction:column;gap:2px}
+.hsync b{font-size:14.5px}
+.hsync small{font-size:12px;color:var(--muted)}
+.sw{flex:none;width:44px;height:26px;border-radius:13px;background:var(--line);position:relative;transition:.2s}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:.2s;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.hsync.on .sw{background:#22c55e}
+.hsync.on .sw::after{left:21px}
+
 /* progress */
 .prog{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:10px 14px;margin-bottom:16px;box-shadow:var(--shadow)}
 .ring{position:relative;width:44px;height:44px;flex:none}
@@ -239,6 +270,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;paddin
     <div class="grab"></div>
     <h3 id="rTitleH">Новый блок</h3>
     <input class="inp" id="rTitle" placeholder="Например: зарядка" maxlength="80" autocomplete="off">
+    <div class="rnote" id="rNote"></div>
     <div class="lbl">Длительность</div>
     <div class="durs" id="rDurs"></div>
     <div class="rowx"><input class="inp" type="number" id="rMin" min="5" max="720" step="5" inputmode="numeric"><span>минут</span></div>
@@ -367,7 +399,7 @@ async function saveHabitsLocal(){
   }
 }
 let saveT;
-function save(){ clearTimeout(saveT); saveT = setTimeout(() => { saveLocal(); saveHabitsLocal(); }, 250); scheduleSync(); }
+function save(){ clearTimeout(saveT); saveT = setTimeout(() => { saveLocal(); saveHabitsLocal(); }, 250); scheduleSync(); if (typeof syncHabitsToRoutine === 'function' && habits) syncHabitsToRoutine(); }
 async function saveLocal(){
   const s = JSON.stringify(tasks);
   try { localStorage.setItem(KEY, s); } catch(e){}
@@ -445,7 +477,7 @@ async function sync(){
       const j = await r.json();
       let ch = false;
       if (Array.isArray(j.tasks) && JSON.stringify(j.tasks) !== JSON.stringify(tasks)){ tasks = j.tasks; await saveLocal(); ch = true; }
-      if (Array.isArray(j.habits) && JSON.stringify(j.habits) !== JSON.stringify(habits)){ habits = j.habits; await saveHabitsLocal(); ch = true; }
+      if (Array.isArray(j.habits) && JSON.stringify(j.habits) !== JSON.stringify(habits)){ habits = j.habits; await saveHabitsLocal(); syncHabitsToRoutine(); ch = true; }
       if (ch && !isSheetOpen() && !isHSheetOpen() && !isRSheetOpen() && !document.querySelector(".dragging")) render();
     }
   }catch(e){ /* нет сети — попробуем позже */ }
@@ -511,20 +543,31 @@ function progressHTML(active, over){
   const today = ymd(new Date());
   const t0 = new Date(); t0.setHours(0,0,0,0);
   const doneToday = live().filter(t => t.done && (t.doneAt || 0) >= t0.getTime()).length;
-  const dueOpen = active.filter(t => t.date && t.date <= today).length;
+  const dueOpen = active.filter(t => t.date === today).length;
   const total = doneToday + dueOpen;
   const pct = total ? Math.round(doneToday / total * 100) : 100;
   const week = live().filter(t => t.done && (t.doneAt || 0) >= Date.now() - 7*864e5).length;
   const C = 2 * Math.PI * 18;
   const sub = [
     `${active.length} ${plural(active.length,'активная','активные','активных')}`,
-    over ? `<span class="red">${over} просрочено</span>` : '',
+    over ? `<button class="lnk red" data-overdue>${over} просрочено · убрать</button>` : '',
     week ? `✓ ${week} за неделю` : ''
   ].filter(Boolean).join(' · ');
   return `<div class="prog">
     <div class="ring"><svg viewBox="0 0 44 44"><circle class="rb" cx="22" cy="22" r="18"/><circle class="rf" cx="22" cy="22" r="18" style="stroke-dasharray:${(C*pct/100).toFixed(1)} 200"/></svg><span>${total ? pct + '%' : '✨'}</span></div>
     <div class="pt"><b>${total ? (doneToday === total ? 'На сегодня всё сделано 🎉' : `Сегодня: ${doneToday} из ${total}`) : 'На сегодня дел нет'}</b><small>${sub}</small></div>
   </div>`;
+}
+
+function overdueAction(){
+  const list = live().filter(t => isOver(t));
+  if (!list.length) return;
+  const del = () => { tombstone(t => isOver(t)); save(); notify('warning'); toast(`🗑 Удалено просроченных: ${list.length}`); render(); };
+  const move = () => { const k = dayKey(0), now = Date.now(); for (const t of list){ t.date = k; t.time = ''; t.rem = 0; t.updated = now; } save(); notify(); toast('📌 Перенесено на сегодня'); render(); };
+  if (ver('6.2')) tg.showPopup({title:'Просроченные задачи', message:`Задач с прошедшим дедлайном: ${list.length}. Что с ними сделать?`,
+    buttons:[{id:'del', type:'destructive', text:'Удалить все'}, {id:'move', type:'default', text:'На сегодня'}, {type:'cancel'}]},
+    id => { if (id === 'del') del(); else if (id === 'move') move(); });
+  else del();
 }
 
 function renderMain(){
@@ -687,6 +730,11 @@ function renderCal(){
     <div class="day-h"><b>${selTitle[0].toUpperCase() + selTitle.slice(1)}</b><small>${sel.length ? `${left} из ${sel.length} осталось` : ''}</small></div>
     <div class="tasks">${sel.map(t => taskHTML(t, true)).join('') || '<div class="hint">На этот день задач нет</div>'}</div>
     <button class="addday" data-caladd="${calSel}">+ Добавить на этот день</button>
+    <div class="sec">🕒 Распорядок${rdays[calSel] ? ' · особый день' : ''}</div>
+    ${(() => { const rp = planRows(planOf(calSel)); return rp.length
+      ? `<div class="rmini">${rp.map(({it, s}) => `<div class="${isDoneR(calSel, it) ? 'd' : ''}"><b>${fmtMin(s)}</b><span>${it.hid ? '🔁 ' : ''}${esc(it.title)}</span></div>`).join('')}</div>`
+      : '<div class="hint">Распорядок не заполнен</div>'; })()}
+    <button class="addday" data-ropen="${calSel}">🕒 Открыть распорядок на этот день</button>
   `;
 }
 const dayKey = n => { const d = new Date(); d.setDate(d.getDate() + n); return ymd(d); };
@@ -732,69 +780,174 @@ function renderHabits(){
     </div>` : ''}
     ${hs.length ? `<div class="list-h"><span>${hEditMode ? 'Порядок и удаление' : 'На сегодня'}</span><button data-hmode>${hEditMode ? 'Готово' : 'Изменить'}</button></div>` : ''}
     <div class="habits" id="hList">${hs.map(habitHTML).join('') || `<div class="hint">Привычек пока нет.<br><br>Нажмите «+» или напишите боту, например <b>«читать по утрам»</b>, и выберите «🔁 Это привычка».</div>`}</div>
+    ${hs.length && !hEditMode ? `<button class="hsync ${routine.hsync?'on':''}" data-hsync><span><b>🔗 Привычки в распорядке</b><small>${routine.hsync ? 'Добавлены в «Распорядок» по времени напоминания' : 'Сами встанут в «Распорядок» по времени напоминания'}</small></span><i class="sw"></i></button>` : ''}
   `;
 }
 
 /* ---------- распорядок дня ---------- */
-const RKEY = 'eis_routine';
-let routine = {start:'07:00', items:[], log:{}};
+// routine.tpl — ежедневный распорядок; rdays[дата] — особый распорядок на конкретный день
+const RKEY = 'eis_routine', RDAY = 'rd_';
+let routine = {tpl:{start:'07:00', items:[]}, done:{}, hsync:false, hskip:[]};
+let rdays = {};
+const rDirty = new Set();
+let rSel = null;    // выбранная дата или 'tpl'
+const cKeys = () => new Promise(r => tg.CloudStorage.getKeys((e, k) => r(e ? [] : (k || []))));
+const cRemove = keys => new Promise(r => tg.CloudStorage.removeItems(keys, () => r()));
 async function loadRoutine(){
   let v = null;
   if (cloud()){ try{ v = (await cGet([RKEY]))[RKEY]; }catch(e){} }
   if (!v){ try{ v = localStorage.getItem(RKEY); }catch(e){} }
-  try{ if (v) routine = {start:'07:00', items:[], log:{}, ...JSON.parse(v)}; }catch(e){}
+  try{
+    if (v){
+      const o = JSON.parse(v);
+      routine = o.tpl ? {done:{}, hsync:false, hskip:[], ...o}
+                      : {tpl:{start:o.start || '07:00', items:o.items || []}, done:o.log || {}, hsync:false, hskip:[]};   // старый формат
+    }
+  }catch(e){}
+  try{ rdays = JSON.parse(localStorage.getItem(RKEY + '_days') || '{}'); }catch(e){}
+  if (cloud()){
+    try{
+      const keys = (await cKeys()).filter(k => k.startsWith(RDAY));
+      const vals = keys.length ? await cGet(keys) : {};
+      rdays = {};
+      for (const k of keys) try{ rdays[k.slice(RDAY.length)] = JSON.parse(vals[k]); }catch(e){}
+    }catch(e){}
+  }
+  const old = dayKey(-7);
+  for (const d of Object.keys(rdays)) if (d < old){ delete rdays[d]; rDirty.add(d); }
 }
 let rSaveT;
 function saveRoutine(){
   clearTimeout(rSaveT);
   rSaveT = setTimeout(async () => {
-    const keep = new Set([dayKey(0), dayKey(-1), dayKey(-2), dayKey(-3), dayKey(-4), dayKey(-5), dayKey(-6)]);
-    for (const k of Object.keys(routine.log)) if (!keep.has(k)) delete routine.log[k];
+    const old = dayKey(-6);
+    for (const k of Object.keys(routine.done)) if (k < old) delete routine.done[k];
     const s = JSON.stringify(routine);
-    try{ localStorage.setItem(RKEY, s); }catch(e){}
-    if (cloud()) await cSet(RKEY, s.length < 4000 ? s : JSON.stringify({...routine, log:{[dayKey(0)]:routine.log[dayKey(0)] || []}}));
+    try{ localStorage.setItem(RKEY, s); localStorage.setItem(RKEY + '_days', JSON.stringify(rdays)); }catch(e){}
+    if (cloud()){
+      await cSet(RKEY, s.length < 4000 ? s : JSON.stringify({...routine, done:{[dayKey(0)]:routine.done[dayKey(0)] || []}}));
+      const del = [];
+      for (const d of [...rDirty]){ if (rdays[d]) await cSet(RDAY + d, JSON.stringify(rdays[d])); else del.push(RDAY + d); }
+      if (del.length && ver('6.9')) await cRemove(del);
+      rDirty.clear();
+    }
   }, 300);
 }
 const toMin = hm => { const [h, m] = (hm || '07:00').split(':').map(Number); return h * 60 + m; };
 const fmtMin = m => { m = ((m % 1440) + 1440) % 1440; return pad(Math.floor(m / 60)) + ':' + pad(m % 60); };
 const durTxt = d => d >= 60 ? `${Math.floor(d / 60)} ч${d % 60 ? ' ' + d % 60 + ' мин' : ''}` : `${d} мин`;
+const dLabel = d => new Date(d + 'T12:00:00').toLocaleDateString('ru-RU', {day:'numeric', month:'long'});
+const WDS = ['Вс','Пн','Вт','Ср','Чт','Пт','Сб'];
 const SAMPLE = [['Подъём, вода, умыться',30],['Зарядка',20],['Завтрак',30],['Учёба / работа',240],['Обед',60],['Учёба / работа',180],['Прогулка',60],['Ужин',60],['Домашние дела',60],['Свободное время',120],['План на завтра',15],['Чтение',30],['Подготовка ко сну',30]];
+const planOf = d => (d && d !== 'tpl' && rdays[d]) || routine.tpl;
+function planRows(plan){ let t = toMin(plan.start); return plan.items.map(it => { const s = t; t += it.dur; return {it, s, e:t}; }); }
+// план, который сейчас правим: для даты создаём копию ежедневного
+function editPlan(){
+  if (rSel === 'tpl') return routine.tpl;
+  if (!rdays[rSel]){ rdays[rSel] = JSON.parse(JSON.stringify(routine.tpl)); toast(`✏️ Изменения только для ${dLabel(rSel)}`); }
+  rDirty.add(rSel);
+  return rdays[rSel];
+}
+const habitOf = it => it.hid && habits.find(h => h.id === it.hid && !h.deleted);
+function isDoneR(d, it){
+  const h = habitOf(it);
+  return h ? (h.log || {})[d] === true : (routine.done[d] || []).includes(it.id);
+}
+function toggleR(d, id){
+  const it = planOf(d).items.find(x => x.id === id); if (!it) return;
+  const h = habitOf(it);
+  if (h){
+    if (d === dayKey(0)) return toggleHabit(h.id);
+    h.log = h.log || {}; h.log[d] = h.log[d] === true ? null : true; h.updated = Date.now();
+    h.log[d] ? notify() : haptic(); save(); render(); return;
+  }
+  const arr = new Set(routine.done[d] || []);
+  arr.has(id) ? arr.delete(id) : arr.add(id);
+  routine.done[d] = [...arr];
+  arr.has(id) ? notify() : haptic();
+  saveRoutine(); render();
+}
+// Привычки → распорядок: каждая привычка становится блоком по времени первого напоминания
+function syncHabitsToRoutine(){
+  const hs = liveH(), byId = Object.fromEntries(hs.map(h => [h.id, h]));
+  let ch = false;
+  const fix = plan => {
+    let c = false;
+    const n = plan.items.length;
+    plan.items = plan.items.filter(it => !it.hid || byId[it.hid]);
+    if (plan.items.length !== n) c = true;
+    for (const it of plan.items) if (it.hid && it.title !== byId[it.hid].title){ it.title = byId[it.hid].title; c = true; }
+    return c;
+  };
+  if (fix(routine.tpl)) ch = true;
+  for (const d of Object.keys(rdays)) if (fix(rdays[d])){ rDirty.add(d); ch = true; }
+  if (routine.hsync){
+    for (const h of hs){
+      if (routine.tpl.items.some(it => it.hid === h.id) || (routine.hskip || []).includes(h.id)) continue;
+      const t = (h.times || [])[0];
+      let idx = routine.tpl.items.length;
+      if (t){   // ставим туда, где начало блока ближе всего ко времени привычки
+        const rows = planRows(routine.tpl), starts = rows.map(r => r.s).concat(rows.length ? rows[rows.length - 1].e : toMin(routine.tpl.start));
+        let best = Infinity; starts.forEach((st, i) => { const dlt = Math.abs(st - toMin(t)); if (dlt < best){ best = dlt; idx = i; } });
+      }
+      routine.tpl.items.splice(idx, 0, {id:'rh' + h.id, hid:h.id, title:h.title, dur:30});
+      ch = true;
+    }
+  }
+  if (ch) saveRoutine();
+  return ch;
+}
+function setHSync(on){
+  routine.hsync = on; routine.hskip = [];
+  if (!on) routine.tpl.items = routine.tpl.items.filter(it => !it.hid);
+  syncHabitsToRoutine(); saveRoutine(); notify();
+  toast(on ? '🔗 Привычки добавлены в распорядок' : 'Привычки убраны из распорядка');
+  render();
+}
 function renderRoutine(){
-  const today = dayKey(0), done = new Set(routine.log[today] || []);
+  if (!rSel) rSel = dayKey(0);
+  const isTpl = rSel === 'tpl', plan = planOf(rSel), custom = !isTpl && !!rdays[rSel], today = dayKey(0);
   const nowM = new Date().getHours() * 60 + new Date().getMinutes();
-  let t = toMin(routine.start);
-  const rows = routine.items.map(it => {
-    const s = t, e = t + it.dur; t = e;
-    const cur = nowM >= s && nowM < e && t - toMin(routine.start) < 1440;
-    return `<div class="rt ${done.has(it.id)?'done':''} ${cur?'cur':''}">
-      <button class="check" data-rcheck="${it.id}" aria-label="Готово"></button>
+  const rows = planRows(plan);
+  const end = rows.length ? rows[rows.length - 1].e : toMin(plan.start);
+  const html = rows.map(({it, s, e}) => {
+    const cur = rSel === today && nowM >= s && nowM < e;
+    const done = !isTpl && isDoneR(rSel, it);
+    return `<div class="rt ${done?'done':''} ${cur?'cur':''}" ${it.hid ? 'style="--c:#22c55e"' : ''}>
+      ${isTpl ? '' : `<button class="check" data-rcheck="${it.id}" aria-label="Готово"></button>`}
       <button class="rt-b" data-redit="${it.id}">
-        <div class="rt-t">${fmtMin(s)} – ${fmtMin(e)} <em>· ${durTxt(it.dur)}</em>${cur ? '<span class="now">сейчас</span>' : ''}</div>
+        <div class="rt-t">${fmtMin(s)} – ${fmtMin(e)} <em>· ${durTxt(it.dur)}</em>${it.hid ? '<span class="hbt">🔁</span>' : ''}${cur ? '<span class="now">сейчас</span>' : ''}</div>
         <div class="rt-n">${esc(it.title)}</div>
       </button>
       <div class="drag" data-drag aria-label="Перетащить">⋮⋮</div>
     </div>`;
   }).join('');
-  const n = routine.items.length, d = routine.items.filter(i => done.has(i.id)).length;
+  // лента дат
+  const days = Array.from({length:14}, (_, i) => dayKey(i));
+  if (!isTpl && !days.includes(rSel)) days.unshift(rSel);
+  const chips = [`<button class="dchip ${isTpl?'on':''}" data-rday="tpl"><small>Каждый</small><b>∞</b><small>день</small></button>`]
+    .concat(days.map(k => { const x = new Date(k + 'T12:00:00'); const i = days.indexOf(k);
+      return `<button class="dchip ${rSel===k?'on':''} ${rdays[k]?'cu':''}" data-rday="${k}"><small>${k===today?'Сегодня':k===dayKey(1)?'Завтра':WDS[x.getDay()]}</small><b>${x.getDate()}</b><small>${['янв','фев','мар','апр','мая','июн','июл','авг','сен','окт','ноя','дек'][x.getMonth()]}</small></button>`; }))
+    .concat(`<label class="dchip pick"><small>Другая</small><b>📅</b><small>дата</small><input type="date" data-rpick></label>`).join('');
+  const sub = isTpl ? 'Ежедневный распорядок — повторяется каждый день'
+    : custom ? `<b>Особый распорядок на ${dLabel(rSel)}</b> · <button class="lnk" data-rreset>↺ как обычно</button> · <button class="lnk" data-rtotpl>сделать ежедневным</button>`
+    : `${rSel === today ? 'Сегодня' : dLabel(rSel)} — как обычно. Изменения сохранятся только для этого дня`;
+  const n = rows.length, d = isTpl ? 0 : rows.filter(r => isDoneR(rSel, r.it)).length;
   const pct = n ? Math.round(d / n * 100) : 0, C = 2 * Math.PI * 18;
   $('app').innerHTML = `
     <div class="hello">${new Date().toLocaleDateString('ru-RU', {weekday:'long', day:'numeric', month:'long'})}</div>
     <div class="h1">Распорядок дня</div>
     ${tabsHTML()}
-    ${n ? `<div class="prog">
+    <div class="dstrip" id="dstrip">${chips}</div>
+    <div class="rt-sub">${sub}</div>
+    ${n && !isTpl ? `<div class="prog">
       <div class="ring"><svg viewBox="0 0 44 44"><circle class="rb" cx="22" cy="22" r="18"/><circle class="rf" cx="22" cy="22" r="18" style="stroke-dasharray:${(C*pct/100).toFixed(1)} 200"/></svg><span>${pct}%</span></div>
-      <div class="pt"><b>${d === n ? 'День прожит по плану 🎉' : `Сегодня: ${d} из ${n}`}</b><small>Перетаскивайте ⋮⋮, чтобы поменять порядок</small></div>
+      <div class="pt"><b>${d === n ? 'День прожит по плану 🎉' : `${rSel === today ? 'Сегодня' : dLabel(rSel)}: ${d} из ${n}`}</b><small>Перетаскивайте ⋮⋮, чтобы поменять порядок</small></div>
     </div>` : ''}
-    <div class="rt-top"><label>Начало дня <input type="time" value="${routine.start}" data-rstart></label>${n ? `<small>конец в ${fmtMin(t)}</small>` : ''}</div>
-    <div class="rts" id="rList">${rows || `<div class="hint">Распорядок пока пуст.<br><br>Добавьте блоки кнопкой «+» — время посчитается само, а порядок можно менять перетаскиванием.<br><br><button class="ghost" data-rsample style="margin:6px auto 0;color:var(--plan)">Заполнить примером</button></div>`}</div>
+    <div class="rt-top"><label>Начало дня <input type="time" value="${plan.start}" data-rstart></label>${n ? `<small>конец в ${fmtMin(end)}</small>` : ''}</div>
+    <div class="rts" id="rList">${html || `<div class="hint">Распорядок пока пуст.<br><br>Добавьте блоки кнопкой «+» — время посчитается само, а порядок можно менять перетаскиванием.<br><br><button class="ghost" data-rsample style="margin:6px auto 0;color:var(--plan)">Заполнить примером</button></div>`}</div>
   `;
-}
-function toggleRoutine(id){
-  const k = dayKey(0), arr = new Set(routine.log[k] || []);
-  arr.has(id) ? arr.delete(id) : arr.add(id);
-  routine.log[k] = [...arr];
-  arr.has(id) ? notify() : haptic();
-  saveRoutine(); render();
+  const on = document.querySelector('#dstrip .on'); if (on) on.scrollIntoView({inline:'center', block:'nearest'});
 }
 let rEditing = null, rDur = 30;
 const isRSheetOpen = () => $('rsheet').classList.contains('open');
@@ -804,9 +957,11 @@ function renderRDurs(){
 }
 function openRSheet(id){
   rEditing = id || null;
-  const it = id ? routine.items.find(x => x.id === id) : null;
-  $('rTitleH').textContent = it ? 'Блок распорядка' : 'Новый блок';
+  const it = id ? planOf(rSel).items.find(x => x.id === id) : null;
+  $('rTitleH').textContent = it ? (it.hid ? 'Привычка в распорядке' : 'Блок распорядка') : 'Новый блок';
   $('rTitle').value = it ? it.title : '';
+  $('rTitle').readOnly = !!(it && it.hid);
+  $('rNote').textContent = it && it.hid ? 'Название меняется во вкладке «Привычки»' : (rSel === 'tpl' ? 'Блок появится в распорядке каждого дня' : rdays[rSel] ? '' : `Изменение только для ${dLabel(rSel)}`);
   rDur = it ? it.dur : 30;
   $('rDel').style.display = it ? '' : 'none';
   renderRDurs();
@@ -818,13 +973,24 @@ function closeRSheet(){ $('rsheet').classList.remove('open'); document.activeEle
 function saveRForm(){
   const title = $('rTitle').value.trim(); if (!title) return;
   const dur = Math.max(5, Math.min(720, Math.round(+$('rMin').value || rDur)));
-  if (rEditing) Object.assign(routine.items.find(x => x.id === rEditing), {title, dur});
-  else routine.items.push({id:'r' + Date.now().toString(36) + Math.random().toString(36).slice(2,5), title, dur});
+  const plan = editPlan();
+  if (rEditing){ const it = plan.items.find(x => x.id === rEditing); if (it) Object.assign(it, it.hid ? {dur} : {title, dur}); }
+  else plan.items.push({id:'r' + Date.now().toString(36) + Math.random().toString(36).slice(2,5), title, dur});
   saveRoutine(); notify(); closeRSheet();
 }
 function delRItem(){
-  const go = () => { routine.items = routine.items.filter(x => x.id !== rEditing); saveRoutine(); notify('warning'); closeRSheet(); };
+  const go = () => {
+    const plan = editPlan(), it = plan.items.find(x => x.id === rEditing);
+    if (it && it.hid && plan === routine.tpl){ routine.hskip = [...new Set([...(routine.hskip || []), it.hid])]; }
+    plan.items = plan.items.filter(x => x.id !== rEditing);
+    saveRoutine(); notify('warning'); closeRSheet();
+  };
   if (ver('6.2')) tg.showConfirm('Удалить этот блок?', ok => ok && go()); else go();
+}
+function resetDay(){ delete rdays[rSel]; rDirty.add(rSel); saveRoutine(); haptic(); toast('↺ Обычный распорядок'); render(); }
+function dayToTpl(){
+  const go = () => { routine.tpl = JSON.parse(JSON.stringify(rdays[rSel])); delete rdays[rSel]; rDirty.add(rSel); saveRoutine(); notify(); toast('✅ Теперь это ежедневный распорядок'); render(); };
+  if (ver('6.2')) tg.showConfirm('Сделать распорядок этого дня ежедневным?', ok => ok && go()); else go();
 }
 
 /* ---------- форма привычки ---------- */
@@ -878,7 +1044,7 @@ function toggleHabit(id){
 
 function render(){
   if (tab === 'cal'){ renderCal(); if (ver('6.1')) isSheetOpen() ? tg.BackButton.show() : tg.BackButton.hide(); return; }
-  if (tab === 'day'){ renderRoutine(); makeSortable($('rList'), (f, t) => { moveItem(routine.items, f, t); saveRoutine(); render(); }); if (ver('6.1')) isRSheetOpen() ? tg.BackButton.show() : tg.BackButton.hide(); return; }
+  if (tab === 'day'){ renderRoutine(); makeSortable($('rList'), (f, t) => { const plan = editPlan(); moveItem(plan.items, f, t); saveRoutine(); render(); }); if (ver('6.1')) isRSheetOpen() ? tg.BackButton.show() : tg.BackButton.hide(); return; }
   if (tab === 'habits'){ renderHabits(); if (hEditMode) makeSortable($('hList'), reorderHabits); if (ver('6.1')) isHSheetOpen() ? tg.BackButton.show() : tg.BackButton.hide(); return; }
   view ? renderList() : renderMain();
   if (ver('6.1')) (view || isSheetOpen()) ? tg.BackButton.show() : tg.BackButton.hide();
@@ -934,16 +1100,22 @@ function delTask(id){
 
 /* ---------- события ---------- */
 document.addEventListener('click', e => {
-  const el = e.target.closest('[data-open],[data-check],[data-edit],[data-back],[data-pick],[data-quick],[data-toggle-done],[data-clear-done],[data-tab],[data-hcheck],[data-hedit],[data-hcount],[data-calnav],[data-calday],[data-caladd],[data-hmode],[data-hdel],[data-rcheck],[data-redit],[data-rsample],[data-rdur]');
+  const el = e.target.closest('[data-open],[data-check],[data-edit],[data-back],[data-pick],[data-quick],[data-toggle-done],[data-clear-done],[data-tab],[data-hcheck],[data-hedit],[data-hcount],[data-calnav],[data-calday],[data-caladd],[data-hmode],[data-hdel],[data-rcheck],[data-redit],[data-rsample],[data-rdur],[data-rday],[data-rreset],[data-rtotpl],[data-ropen],[data-hsync],[data-overdue]');
   if (!el) return;
   const d = el.dataset;
   if (d.tab){ if (tab !== d.tab){ tab = d.tab; view = null; haptic(); render(); window.scrollTo(0,0); } return; }
   if (d.hmode !== undefined){ hEditMode = !hEditMode; haptic(); render(); return; }
   if (d.hdel){ removeHabit(d.hdel); return; }
-  if (d.rcheck){ toggleRoutine(d.rcheck); return; }
+  if (d.rcheck){ toggleR(rSel, d.rcheck); return; }
+  if (d.rday){ rSel = d.rday; haptic(); render(); return; }
+  if (d.rreset !== undefined){ resetDay(); return; }
+  if (d.rtotpl !== undefined){ dayToTpl(); return; }
+  if (d.ropen){ tab = 'day'; rSel = d.ropen; haptic(); render(); window.scrollTo(0,0); return; }
+  if (d.hsync !== undefined){ setHSync(!routine.hsync); return; }
+  if (d.overdue !== undefined){ overdueAction(); return; }
   if (d.redit){ haptic(); openRSheet(d.redit); return; }
   if (d.rdur){ rDur = +d.rdur; haptic(); renderRDurs(); return; }
-  if (d.rsample !== undefined){ const base = Date.now().toString(36); routine.items = SAMPLE.map(([title, dur], i) => ({id:'r' + base + i, title, dur})); saveRoutine(); notify(); render(); return; }
+  if (d.rsample !== undefined){ const base = Date.now().toString(36), plan = editPlan(); plan.items = SAMPLE.map(([title, dur], i) => ({id:'r' + base + i, title, dur})); syncHabitsToRoutine(); saveRoutine(); notify(); render(); return; }
   if (d.calnav){ calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() + +d.calnav, 1); haptic(); render(); return; }
   if (d.calday){ calSel = d.calday; const c = new Date(d.calday + 'T12:00:00'); if (c.getMonth() !== calMonth.getMonth()) calMonth = new Date(c.getFullYear(), c.getMonth(), 1); haptic(); render(); return; }
   if (d.caladd){ haptic('medium'); openSheet(null, null, d.caladd); return; }
@@ -974,7 +1146,10 @@ $('rSave').onclick = saveRForm;
 $('rDel').onclick = delRItem;
 $('rTitle').onkeydown = e => { if (e.key === 'Enter') saveRForm(); };
 $('rMin').oninput = () => { rDur = +$('rMin').value || rDur; document.querySelectorAll('[data-rdur]').forEach(b => b.classList.toggle('sel', +b.dataset.rdur === rDur)); };
-$('app').addEventListener('change', e => { if (e.target.matches('[data-rstart]') && e.target.value){ routine.start = e.target.value; saveRoutine(); render(); } });
+$('app').addEventListener('change', e => {
+  if (e.target.matches('[data-rstart]') && e.target.value){ editPlan().start = e.target.value; saveRoutine(); render(); }
+  if (e.target.matches('[data-rpick]') && e.target.value){ rSel = e.target.value; haptic(); render(); }
+});
 $('hbackdrop').onclick = closeHSheet;
 $('hSave').onclick = saveHForm;
 $('hDel').onclick = delHabit;
@@ -1004,6 +1179,7 @@ function applyTheme(){
   await load();
   await loadHabits();
   await loadRoutine();
+  syncHabitsToRoutine();
   if (location.hash === '#day') tab = 'day';
   if (location.hash === '#habits') tab = 'habits';
   if (location.hash === '#calendar') tab = 'cal';
